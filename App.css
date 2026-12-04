@@ -1,0 +1,121 @@
+/* Overall Website */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background-color: #f4f6fb;
+}
+
+.container {
+  width: 100%;
+  min-height: 100vh;
+}
+
+
+/* Header Design */
+
+header {
+  background-color: #173b73;
+  color: white;
+  padding: 25px;
+  text-align: center;
+}
+
+header h1 {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+
+
+/* Welcome Section */
+
+.welcome {
+  text-align: center;
+  padding: 60px 20px;
+  background-color: white;
+}
+
+.welcome h2 {
+  font-size: 30px;
+  color: #173b73;
+  margin-bottom: 15px;
+}
+
+.welcome p {
+  font-size: 18px;
+  margin-bottom: 25px;
+}
+
+
+/* Button Design */
+
+button {
+  background-color: #173b73;
+  color: white;
+  border: none;
+  padding: 14px 25px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+button:hover {
+  background-color: #2456a0;
+}
+
+
+/* Categories Section */
+
+.categories {
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.categories h2 {
+  margin-bottom: 30px;
+  color: #173b73;
+}
+
+.category-list {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+
+/* Category Cards */
+
+.card {
+  background-color: white;
+  padding: 30px;
+  width: 230px;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+}
+
+.card h3 {
+  color: #173b73;
+  margin-bottom: 12px;
+}
+
+.card p {
+  color: #555;
+  line-height: 1.5;
+}
+
+
+/* Footer */
+
+footer {
+  background-color: #173b73;
+  color: white;
+  padding: 20px;
+  text-align: center;
+  margin-top: 40px;
+}
