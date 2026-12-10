@@ -1,84 +1,42 @@
-const SUPABASE_URL = "https://odbecapydukuzprsbzgl.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_F8aGFOYkO4RJKOPtsIZtCw_-YY_uKXM";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api';
 
-const headers = {
-  apikey: SUPABASE_ANON_KEY,
-  Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-  "Content-Type": "application/json",
-  Prefer: "return=representation",
-};
+export async function getComplaints() {
+  const res = await fetch(`${API_BASE_URL}/complaints`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load complaints');
+  return data;
+}
 
-export async function submitComplaint(complaintData) {
-  const payload = {
-    student_name: (complaintData.student_name || "").trim(),
-    roll_number: (complaintData.roll_number || "").trim(),
-    email: (complaintData.email || "").trim(),
-    category: complaintData.category,
-    sub_issue: complaintData.sub_issue ? complaintData.sub_issue.trim() : null,
-    subject: (complaintData.subject || "").trim(),
-    description: (complaintData.description || "").trim(),
-  };
-
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/complaints`, {
-    method: "POST",
-    headers,
+export async function submitComplaint(payload) {
+  const res = await fetch(`${API_BASE_URL}/complaints`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to submit complaint: ${errorText}`);
-  }
-
-  return await response.json();
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to submit complaint');
+  return data;
 }
 
-export async function getComplaintsByCategory(category) {
-  const url = `${SUPABASE_URL}/rest/v1/complaints?category=eq.${encodeURIComponent(
-    category
-  )}&order=created_at.desc`;
-
-  const response = await fetch(url, {
-    method: "GET",
-    headers,
+export async function resolveComplaint(complaintId, adminNote) {
+  const res = await fetch(`${API_BASE_URL}/complaints/${complaintId}/resolve`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ admin_note: adminNote }),
   });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to fetch complaints: ${errorText}`);
-  }
-
-  return await response.json();
-}
-export async function getAllComplaints() {
-  const url = `${SUPABASE_URL}/rest/v1/complaints?order=created_at.desc`;
-
-  const response = await fetch(url, {
-    method: "GET",
-    headers,
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to load all complaints: ${errorText}`);
-  }
-
-  return await response.json();
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to resolve complaint');
+  return data;
 }
 
-export async function updateComplaintStatus(id, status) {
-  const url = `${SUPABASE_URL}/rest/v1/complaints?id=eq.${encodeURIComponent(id)}`;
-
-  const response = await fetch(url, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify({ status }),
+export async function submitFeedback(complaintId, feedback) {
+  const res = await fetch(`${API_BASE_URL}/complaints/${complaintId}/feedback`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ feedback }),
   });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to update status: ${errorText}`);
-  }
-
-  return await response.json();
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to submit feedback');
+  return data;
 }
