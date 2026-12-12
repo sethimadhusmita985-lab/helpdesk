@@ -1,41 +1,52 @@
-const API_BASE_URL = '/api';
+const API_BASE = '/api';
 
-export async function getComplaints() {
-  const res = await fetch(`${API_BASE_URL}/complaints`);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to load complaints');
-  return data;
+export async function fetchComplaints() {
+  const response = await fetch(`${API_BASE}/complaints`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch complaints from Neon');
+  }
+  const rows = await response.json();
+
+  return rows.map((row) => ({
+    ...row,
+    studentName: row.student_name,
+    rollNo: row.roll_no,
+    subIssue: row.sub_issue,
+    adminNote: row.admin_note,
+    studentFeedback: row.student_feedback,
+    createdAt: row.created_at
+  }));
 }
 
-export async function submitComplaint(payload) {
-  const res = await fetch(`${API_BASE_URL}/complaints`, {
+export const getComplaints = fetchComplaints;
+
+export async function submitComplaint(complaintData) {
+  const response = await fetch(`${API_BASE}/complaints`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(complaintData)
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to submit complaint');
-  return data;
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to submit complaint');
+  }
+
+  return response.json();
 }
 
-export async function resolveComplaint(complaintId, adminNote) {
-  const res = await fetch(`${API_BASE_URL}/complaints/${complaintId}/resolve`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ admin_note: adminNote }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to resolve complaint');
-  return data;
-}
+export const createComplaint = submitComplaint;
 
-export async function submitFeedback(complaintId, feedback) {
-  const res = await fetch(`${API_BASE_URL}/complaints/${complaintId}/feedback`, {
+export async function updateComplaintStatus(id, status, extra = {}) {
+  const response = await fetch(`${API_BASE}/complaints/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ feedback }),
+    body: JSON.stringify({ status, ...extra })
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to submit feedback');
-  return data;
+
+  if (!response.ok) {
+    throw new Error('Failed to update complaint status');
+  }
+
+  return response.json();
 }
