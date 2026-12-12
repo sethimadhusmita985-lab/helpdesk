@@ -1,114 +1,103 @@
-const express = require('express');
-const cors = require('cors');
-const { Pool } = require('pg');
+import express from 'express';
+import cors from 'cors';
+import pg from 'pg';
 
+const { Pool } = pg;
 const app = express();
+
 app.use(cors());
 app.use(express.json());
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: { rejectUnauthorized: false }
 });
 
+// Health check
+app.get('/api/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, database: 'neon' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Get all complaints (newest first)
 app.get('/api/complaints', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT
-        c.complaint_id,
-        c.student_id,
-        s.student_name,
-        cat.category_name AS category,
-        sub.sub_issue_name AS sub_issue,
-        c.description,
-        c.status,
-        c.admin_note,
-        c.student_feedback,
-        c.student_notified
-      FROM complaint c
-      LEFT JOIN student s ON c.student_id = s.student_id
-      LEFT JOIN sub_issue sub ON c.sub_issue_id = sub.sub_issue_id
-      LEFT JOIN category cat ON sub.category_id = cat.category_id
-      ORDER BY c.complaint_id DESC
-    `);
+    const result = await pool.query(
+      'SELECT * FROM complaints ORDER BY created_at DESC, id DESC'
+    );
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// Submit a new complaint
 app.post('/api/complaints', async (req, res) => {
-  const { student_id, category, sub_issue, description } = req.body;
   try {
-    const subRes = await pool.query(
-      `SELECT sub.sub_issue_id
-       FROM sub_issue sub
-       JOIN category cat ON sub.category_id = cat.category_id
-       WHERE cat.category_name = $1 AND sub.sub_issue_name = $2
-       LIMIT 1`,
-      [category, sub_issue]
-    );
+    const {
+      student_name,
+      studentName,
+      roll_no,
+      rollNo,
+      roll_number,
+      category,
+      sub_issue,
+      subIssue,
+      subject,
+      topic,
+      description,
+      status
+    } = req.body;
 
-    if (subRes.rows.length === 0) {
-      return res.status(400).json({ error: `Sub-issue "${sub_issue}" not found in database.` });
-    }
+    const finalName = student_name || studentName || 'Student';
+    const finalRoll = roll_no || rollNo || roll_number || 'N/A';
+    const finalCategory = category || 'General';
+    const finalSubIssue = sub_issue || subIssue || 'General Issue';
+    const finalSubject = subject || topic || finalSubIssue;
+    const finalDesc = description || '';
+    const finalStatus = status || 'Pending';
 
-    const insertRes = await pool.query(
-      `INSERT INTO complaint (student_id, sub_issue_id, description, status, student_notified)
-       VALUES ($1, $2, $3, 'Pending', FALSE)
+    const result = await pool.query(
+      `INSERT INTO complaints (student_name, roll_no, category, sub_issue, subject, description, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [Number(student_id), subRes.rows[0].sub_issue_id, description]
+      [finalName, finalRoll, finalCategory, finalSubIssue, finalSubject, finalDesc, finalStatus]
     );
 
-    res.status(201).json(insertRes.rows[0]);
+    res.status(201).json(result.rows[0]);
   } catch (err) {
-    if (err.code === '23503') {
-      return res.status(400).json({ error: `Student ID ${student_id} does not exist in student table.` });
-    }
     res.status(500).json({ error: err.message });
   }
 });
 
-app.patch('/api/complaints/:id/resolve', async (req, res) => {
-  const { id } = req.params;
-  const { admin_note } = req.body;
+// Update complaint status / admin note / feedback
+app.patch('/api/complaints/:id', async (req, res) => {
   try {
+    const { id } = req.params;
+    const { status, admin_note, student_feedback } = req.body;
+
     const result = await pool.query(
-      `UPDATE complaint
-       SET status = 'Resolved',
-           admin_note = $1,
-           student_notified = TRUE
-       WHERE complaint_id = $2
+      `UPDATE complaints
+       SET status = COALESCE($1, status),
+           admin_note = COALESCE($2, admin_note),
+           student_feedback = COALESCE($3, student_feedback)
+       WHERE id = $4
        RETURNING *`,
-      [admin_note || 'Resolved by Admin.', Number(id)]
+      [status ?? null, admin_note ?? null, student_feedback ?? null, id]
     );
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Complaint not found' });
     }
+
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.patch('/api/complaints/:id/feedback', async (req, res) => {
-  const { id } = req.params;
-  const { feedback } = req.body;
-  try {
-    const result = await pool.query(
-      `UPDATE complaint
-       SET student_feedback = $1
-       WHERE complaint_id = $2
-       RETURNING *`,
-      [feedback, Number(id)]
-    );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Complaint not found' });
-    }
-    res.json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-module.exports = app;
+export default app;
