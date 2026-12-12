@@ -1,65 +1,85 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Uses Vercel/Vite env vars if set, or paste your Supabase URL & Anon Key directly between the quotes
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
+const supabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
+const supabaseAnonKey =
+  import.meta.env.VITE_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-const TABLE_NAME = 'complaints'; // Change to 'complaint' if your Supabase table is singular
-
-export async function fetchComplaints() {
+export async function getComplaints() {
   const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select('*')
-    .order('id', { ascending: false });
+    .from('complaint')
+    .select('*, student(student_name)')
+    .order('complaint_id', { ascending: false });
 
   if (error) {
-    console.error('Fetch error:', error);
-    throw error;
+    throw new Error(error.message);
   }
-  return data || [];
+
+  return (data || []).map((row) => ({
+    ...row,
+    student_name: row.student?.student_name || row.student_name || '',
+  }));
 }
 
-export const getComplaints = fetchComplaints;
-
-export async function submitComplaint(complaintData) {
-  const payload = {
-    student_name: complaintData.student_name || complaintData.studentName,
-    roll_no: complaintData.roll_no || complaintData.rollNo,
-    category: complaintData.category,
-    sub_issue: complaintData.sub_issue || complaintData.subIssue,
-    subject: complaintData.subject,
-    description: complaintData.description,
-    status: complaintData.status || 'Pending'
+export async function submitComplaint(payload) {
+  const insertData = {
+    student_id: Number(payload.student_id),
+    category: payload.category,
+    sub_issue: payload.sub_issue,
+    description: payload.description,
+    status: 'Pending',
+    admin_note: '',
+    student_feedback: '',
+    student_notified: false,
   };
 
   const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .insert([payload])
+    .from('complaint')
+    .insert([insertData])
     .select()
     .single();
 
   if (error) {
-    console.error('Insert error:', error);
-    throw error;
+    throw new Error(error.message);
   }
+
   return data;
 }
 
-export const createComplaint = submitComplaint;
-
-export async function updateComplaintStatus(id, newStatus) {
+export async function resolveComplaint(complaintId, note) {
   const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .update({ status: newStatus })
-    .eq('id', id)
+    .from('complaint')
+    .update({
+      status: 'Resolved',
+      admin_note: note || 'Resolved by Admin.',
+      student_notified: true,
+    })
+    .eq('complaint_id', complaintId)
     .select()
     .single();
 
   if (error) {
-    console.error('Status update error:', error);
-    throw error;
+    throw new Error(error.message);
   }
+
+  return data;
+}
+
+export async function submitFeedback(complaintId, feedbackText) {
+  const { data, error } = await supabase
+    .from('complaint')
+    .update({
+      student_feedback: feedbackText,
+    })
+    .eq('complaint_id', complaintId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
   return data;
 }
