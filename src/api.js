@@ -41,7 +41,10 @@ export async function fetchStudentComplaints(rollNo) {
   return data;
 }
 
-// RBAC Queue: Admin sees all; module_staff sees module; submodule_staff sees sub-module
+// RBAC Queue:
+// - admin: ALL complaints
+// - module_staff: ALL complaints in assigned_module (e.g., all Transportation issues)
+// - submodule_staff: ONLY complaints matching assigned_module + assigned_submodule
 export async function fetchComplaintsForRole(user) {
   let query = supabase.from('complaints').select('*');
 
@@ -86,6 +89,7 @@ export async function submitStaffReport(complaintId, staffReport, staffUser) {
   return data;
 }
 
+// ONLY Super Admin can call this RPC to change status
 export async function adminUpdateStatus(id, status, note, user) {
   if (!user || user.role !== 'admin') {
     throw new Error('ACCESS DENIED: Only Super Admin can change ticket status.');
