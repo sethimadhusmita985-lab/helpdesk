@@ -1,4 +1,3 @@
-// src/api.js
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -6,11 +5,10 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-// 1. Authenticate Admin or Module/Sub-Module Staff
 export async function loginStaff(email, passcode) {
   const { data, error } = await supabase
     .from('staff_users')
-    .select('*')
+    .select('id, name, email, passcode, role, assigned_module, assigned_submodule')
     .eq('email', email.trim().toLowerCase())
     .eq('passcode', passcode.trim())
     .single();
@@ -21,33 +19,17 @@ export async function loginStaff(email, passcode) {
   return data;
 }
 
-// 2. Submit a new complaint (Student)
 export async function submitComplaint(payload) {
   const { data, error } = await supabase
     .from('complaints')
-    .insert([
-      {
-        student_name: payload.student_name,
-        roll_no: payload.roll_no,
-        category: payload.category,
-        sub_issue: payload.sub_issue,
-        subject: payload.subject,
-        description: payload.description,
-        status: 'Pending',
-        admin_note: '',
-        staff_report: '',
-        informed_admin: false,
-        solved_by: '',
-        student_feedback: '',
-      },
-    ])
-    .select();
+    .insert([{ ...payload, status: 'Pending' }])
+    .select()
+    .single();
 
   if (error) throw new Error(error.message);
-  return data[0];
+  return data;
 }
 
-// 3. Fetch complaints for a specific Student (Privacy: only their roll_no)
 export async function fetchStudentComplaints(rollNo) {
   const { data, error } = await supabase
     .from('complaints')
@@ -56,76 +38,79 @@ export async function fetchStudentComplaints(rollNo) {
     .order('id', { ascending: false });
 
   if (error) throw new Error(error.message);
-  return data || [];
+  return data;
 }
 
-// 4. Fetch complaints based on RBAC Role (Admin vs Module Staff vs Sub-Module Staff)
+// RBAC Queue: Admin sees all; module_staff sees module; submodule_staff sees sub-module
 export async function fetchComplaintsForRole(user) {
-  let query = supabase.from('complaints').select('*').order('id', { ascending: false });
+  let query = supabase.from('complaints').select('*');
 
   if (user.role === 'module_staff') {
-    // Can ONLY see complaints in their assigned module (e.g., Transportation)
     query = query.eq('category', user.assigned_module);
   } else if (user.role === 'submodule_staff') {
-    // Can ONLY see complaints in their exact sub-module (e.g., Late Bus / Delay in Bus)
     query = query
       .eq('category', user.assigned_module)
       .eq('sub_issue', user.assigned_submodule);
   }
-  // If user.role === 'admin', no filter is applied -> Admin sees ALL complaints
 
-  const { data, error } = await query;
+  const { data, error } = await query.order('id', { ascending: false });
   if (error) throw new Error(error.message);
-  return data || [];
+  return data;
 }
 
-// 5. Staff Action: Solve issue on ground & Inform Admin (CANNOT change official status)
+export async function markOpenedByStaff(complaintId, openedNote, staffUser) {
+  if (!staffUser) throw new Error('Unauthorized.');
+
+  const { data, error } = await supabase.rpc('staff_mark_opened', {
+    p_complaint_id: complaintId,
+    p_opened_note: openedNote || '',
+    p_email: staffUser.email,
+    p_passcode: staffUser.passcode,
+  });
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function submitStaffReport(complaintId, staffReport, staffUser) {
-  if (staffUser.role !== 'module_staff' && staffUser.role !== 'submodule_staff') {
-    throw new Error('Unauthorized: Only assigned Module/Sub-Module staff can submit staff reports.');
-  }
+  if (!staffUser) throw new Error('Unauthorized.');
 
-  const { data, error } = await supabase
-    .from('complaints')
-    .update({
-      staff_report: staffReport,
-      informed_admin: true,
-      solved_by: `${staffUser.name} (${staffUser.assigned_submodule || staffUser.assigned_module})`,
-    })
-    .eq('id', complaintId)
-    .select();
+  const { data, error } = await supabase.rpc('staff_submit_report', {
+    p_complaint_id: complaintId,
+    p_staff_report: staffReport,
+    p_email: staffUser.email,
+    p_passcode: staffUser.passcode,
+  });
 
   if (error) throw new Error(error.message);
-  return data[0];
+  return data;
 }
 
-// 6. Admin-ONLY Action: Change final status (Pending / In Progress / Resolved)
-export async function adminUpdateStatus(complaintId, newStatus, adminNote, currentUser) {
-  if (!currentUser || currentUser.role !== 'admin') {
-    throw new Error('ACCESS DENIED: Only Super Admin has permission to change complaint status.');
+export async function adminUpdateStatus(id, status, note, user) {
+  if (!user || user.role !== 'admin') {
+    throw new Error('ACCESS DENIED: Only Super Admin can change ticket status.');
   }
 
-  const { data, error } = await supabase
-    .from('complaints')
-    .update({
-      status: newStatus,
-      admin_note: adminNote,
-    })
-    .eq('id', complaintId)
-    .select();
+  const { data, error } = await supabase.rpc('admin_update_complaint_status', {
+    p_id: id,
+    p_status: status,
+    p_admin_note: note || '',
+    p_admin_email: user.email,
+    p_admin_passcode: user.passcode,
+  });
 
   if (error) throw new Error(error.message);
-  return data[0];
+  return data;
 }
 
-// 7. Student Action: Submit feedback after Admin marks complaint Resolved
-export async function submitStudentFeedback(complaintId, feedback) {
+export async function submitStudentFeedback(id, feedback) {
   const { data, error } = await supabase
     .from('complaints')
     .update({ student_feedback: feedback })
-    .eq('id', complaintId)
-    .select();
+    .eq('id', id)
+    .select()
+    .single();
 
   if (error) throw new Error(error.message);
-  return data[0];
+  return data;
 }
