@@ -1,65 +1,74 @@
-import { createClient } from '@supabase/supabase-js';
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_PROJECT_URL';
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
-
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-export async function getComplaints() {
-  const { data, error } = await supabase
-    .from('complaints')
-    .select('*')
-    .order('id', { ascending: false });
-
-  if (error) throw new Error(JSON.stringify(error));
-  return data || [];
-}
-
-export async function submitComplaint(payload) {
-  const row = {
-    student_name: payload.student_name || null,
-    roll_no: payload.roll_no ? String(payload.roll_no) : null,
-    category: payload.category,
-    sub_issue: payload.sub_issue || null,
-    subject: payload.subject || payload.sub_issue || payload.category,
-    description: payload.description,
-    status: 'Pending',
-  };
+// Staff opens complaint & notifies Admin so Admin can move status: Pending -> In Progress
+export async function markOpenedByStaff(complaintId, openedNote, staffUser) {
+  if (!staffUser || (staffUser.role !== 'module_staff' && staffUser.role !== 'submodule_staff')) {
+    throw new Error('Unauthorized: Only assigned staff can mark a complaint opened.');
+  }
 
   const { data, error } = await supabase
     .from('complaints')
-    .insert([row])
+    .update({
+      opened_by_staff: true,
+      staff_opened_note:
+        openedNote ||
+        `Opened by ${staffUser.name} (${staffUser.assigned_submodule || staffUser.assigned_module})`,
+    })
+    .eq('id', complaintId)
     .select();
 
-  if (error) throw new Error(JSON.stringify(error));
-  return data?.[0] || null;
+  if (error) throw new Error(error.message);
+  return data[0];
 }
 
-export async function updateComplaintStatus(id, status, admin_note = '') {
-  const updates = { status };
-  if (admin_note) updates.admin_note = admin_note;
+// Staff solves complaint & notifies Admin so Admin can move status: In Progress -> Resolved
+export async function submitStaffReport(complaintId, staffReport, staffUser) {
+  if (!staffUser || (staffUser.role !== 'module_staff' && staffUser.role !== 'submodule_staff')) {
+    throw new Error('Unauthorized: Only assigned staff can submit resolution reports.');
+  }
 
   const { data, error } = await supabase
     .from('complaints')
-    .update(updates)
+    .update({
+      opened_by_staff: true,
+      staff_report: staffReport,
+      informed_admin: true,
+      solved_by: `${staffUser.name} (${staffUser.assigned_submodule || staffUser.assigned_module})`,
+    })
+    .eq('id', complaintId)
+    .select();
+
+  if (error) throw new Error(error.message);
+  return data[0];
+}
+
+// Fetch tickets scoped strictly by user role (RBAC)
+export async function fetchComplaintsForRole(user) {
+  let query = supabase.from('complaints').select('*');
+
+  if (user.role === 'module_staff') {
+    query = query.eq('category', user.assigned_module);
+  } else if (user.role === 'submodule_staff') {
+    query = query
+      .eq('category', user.assigned_module)
+      .eq('sub_issue', user.assigned_submodule);
+  }
+
+  const { data, error } = await query.order('id', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// Only Super Admin can update official ticket status (Pending -> In Progress -> Resolved)
+export async function adminUpdateStatus(id, status, note, user) {
+  if (!user || user.role !== 'admin') {
+    throw new Error('ACCESS DENIED: Only Super Admin can change ticket status.');
+  }
+
+  const { data, error } = await supabase
+    .from('complaints')
+    .update({ status, admin_note: note })
     .eq('id', id)
     .select();
 
-  if (error) throw new Error(JSON.stringify(error));
-  return data?.[0] || null;
-}
-
-export async function resolveComplaint(id, admin_note = 'Resolved by Admin.') {
-  return updateComplaintStatus(id, 'Resolved', admin_note);
-}
-
-export async function submitFeedback(id, student_feedback) {
-  const { data, error } = await supabase
-    .from('complaints')
-    .update({ student_feedback })
-    .eq('id', id)
-    .select();
-
-  if (error) throw new Error(JSON.stringify(error));
-  return data?.[0] || null;
+  if (error) throw new Error(error.message);
+  return data[0];
 }
