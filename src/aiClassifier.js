@@ -1,219 +1,131 @@
-// src/aiClassifier.js
-// Rule-Based NLP & Weighted Scoring Expert System for Student Help Desk
+// src/api.js
+import { createClient } from '@supabase/supabase-js';
 
-export const MODULES = {
-  Transportation: [
-    'Late Bus / Delay in Bus',
-    'Bus Overspeed & Rash Driving',
-    'Bus Route / Pass Issue',
-  ],
-  Hostel: [
-    'Poor Mess / Food Quality',
-    'Room Maintenance / Water / Electricity',
-    'Hostel Wi-Fi & Security',
-  ],
-  Academic: [
-    'Faculty / Class Schedule Issue',
-    'Course Material / Syllabus Query',
-    'Attendance Discrepancy',
-  ],
-  Examination: [
-    'Exam Timetable / Admit Card',
-    'Marks / Result Correction',
-    'Re-evaluation Request',
-  ],
-  'Fees and Scholarship': [
-    'Fee Payment Receipt / Refund',
-    'Scholarship Approval Delay',
-    'Fine / Late Fee Dispute',
-  ],
-  Library: [
-    'Book Availability / Issue Limit',
-    'Digital Library / E-Journal Access',
-    'Library Card / Fine Issue',
-  ],
-  'Technical and IT': [
-    'Campus Wi-Fi / Internet Down',
-    'Student Portal / ERP Login Error',
-    'Computer Lab Hardware / Software',
-  ],
-  'Student Welfare and Personal Issues': [
-    'Medical / Health Center Support',
-    'Counseling & Anti-Ragging',
-    'ID Card / Bonafide Certificate',
-  ],
-};
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Domain Knowledge Rules:
-// Multi-word phrase match = +5 points | Single-word keyword match = +2 points
-const RULES = [
-  // 1. Transportation
-  {
-    module: 'Transportation',
-    subModule: 'Late Bus / Delay in Bus',
-    phrases: [
-      'delay in bus',
-      'bus delay',
-      'bus delayed',
-      'late bus',
-      'bus is late',
-      'bus did not arrive',
-      'bus arrived late',
-      'pickup delay',
-      'timing issue',
-    ],
-    keywords: ['bus', 'delay', 'delayed', 'late', 'timing', 'pickup', 'arrive', 'driver', 'stop'],
-  },
-  {
-    module: 'Transportation',
-    subModule: 'Bus Overspeed & Rash Driving',
-    phrases: [
-      'bus overspeed',
-      'rash driving',
-      'fast driving',
-      'dangerous driving',
-      'over speeding',
-      'speed limit',
-    ],
-    keywords: ['overspeed', 'speed', 'speeding', 'rash', 'fast', 'brake', 'accident', 'reckless'],
-  },
-  {
-    module: 'Transportation',
-    subModule: 'Bus Route / Pass Issue',
-    phrases: [
-      'bus pass',
-      'bus route',
-      'route change',
-      'transport pass',
-      'bus seat',
-      'overcrowded bus',
-    ],
-    keywords: ['route', 'pass', 'transport', 'seat', 'crowded', 'overcrowded', 'shuttle', 'van'],
-  },
+export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-  // 2. Hostel
-  {
-    module: 'Hostel',
-    subModule: 'Poor Mess / Food Quality',
-    phrases: [
-      'mess food',
-      'food quality',
-      'poor mess',
-      'bad food',
-      'stale food',
-      'hygiene issue',
-      'unhygienic food',
-    ],
-    keywords: ['mess', 'food', 'meal', 'breakfast', 'lunch', 'dinner', 'hygiene', 'unhygienic', 'stale'],
-  },
-  {
-    module: 'Hostel',
-    subModule: 'Room Maintenance / Water / Electricity',
-    phrases: [
-      'room maintenance',
-      'water supply',
-      'no water',
-      'power cut',
-      'electricity issue',
-      'fan not working',
-      'light not working',
-      'broken bed',
-      'bathroom dirty',
-    ],
-    keywords: ['hostel', 'room', 'water', 'electricity', 'power', 'fan', 'light', 'leak', 'bathroom', 'warden', 'plumber'],
-  },
-  {
-    module: 'Hostel',
-    subModule: 'Hostel Wi-Fi & Security',
-    phrases: [
-      'hostel wifi',
-      'hostel security',
-      'gate timing',
-      'cctv not working',
-      'hostel internet',
-    ],
-    keywords: ['security', 'guard', 'cctv', 'gate', 'curfew', 'theft', 'lock'],
-  },
+// 1. Authenticate Admin or Module/Sub-Module Staff
+export async function loginStaff(email, passcode) {
+  const { data, error } = await supabase
+    .from('staff_users')
+    .select('*')
+    .eq('email', email.trim().toLowerCase())
+    .eq('passcode', passcode.trim())
+    .single();
 
-  // 3. Academic
-  {
-    module: 'Academic',
-    subModule: 'Faculty / Class Schedule Issue',
-    phrases: [
-      'class schedule',
-      'timetable clash',
-      'faculty absent',
-      'class cancelled',
-      'extra class',
-      'lecture timing',
-    ],
-    keywords: ['class', 'lecture', 'faculty', 'teacher', 'professor', 'schedule', 'timetable', 'cancelled'],
-  },
-  {
-    module: 'Academic',
-    subModule: 'Course Material / Syllabus Query',
-    phrases: [
-      'course material',
-      'study material',
-      'syllabus incomplete',
-      'notes not uploaded',
-      'assignment submission',
-    ],
-    keywords: ['syllabus', 'notes', 'material', 'assignment', 'subject', 'course', 'pdf', 'slides'],
-  },
-  {
-    module: 'Academic',
-    subModule: 'Attendance Discrepancy',
-    phrases: [
-      'attendance issue',
-      'attendance missing',
-      'wrong attendance',
-      'short attendance',
-      'attendance not updated',
-    ],
-    keywords: ['attendance', 'absent', 'present', 'percentage', 'shortage'],
-  },
+  if (error || !data) {
+    throw new Error('Invalid Staff/Admin email or passcode.');
+  }
+  return data;
+}
 
-  // 4. Examination
-  {
-    module: 'Examination',
-    subModule: 'Exam Timetable / Admit Card',
-    phrases: [
-      'admit card',
-      'hall ticket',
-      'exam timetable',
-      'exam schedule',
-      'exam date',
-      'seat allotment',
-    ],
-    keywords: ['exam', 'examination', 'admit', 'hall', 'ticket', 'seating', 'center'],
-  },
-  {
-    module: 'Examination',
-    subModule: 'Marks / Result Correction',
-    phrases: [
-      'result correction',
-      'wrong marks',
-      'marks missing',
-      'internal marks',
-      'grade card',
-      'marksheet error',
-    ],
-    keywords: ['marks', 'result', 'grade', 'cgpa', 'sgpa', 'marksheet', 'score', 'fail'],
-  },
-  {
-    module: 'Examination',
-    subModule: 'Re-evaluation Request',
-    phrases: [
-      're evaluation',
-      'reevaluation',
-      'rechecking paper',
-      'answer sheet',
-      'paper review',
-    ],
-    keywords: ['reevaluation', 'recheck', 'rechecking', 'scrutiny', 'backlog', 'supplementary'],
-  },
+// 2. Submit a new complaint (Student)
+export async function submitComplaint(payload) {
+  const { data, error } = await supabase
+    .from('complaints')
+    .insert([
+      {
+        student_name: payload.student_name,
+        roll_no: payload.roll_no,
+        category: payload.category,
+        sub_issue: payload.sub_issue,
+        subject: payload.subject,
+        description: payload.description,
+        status: 'Pending',
+        admin_note: '',
+        staff_report: '',
+        informed_admin: false,
+        solved_by: '',
+        student_feedback: '',
+      },
+    ])
+    .select();
 
-  // 5. Fees and Scholarship
-  {
-    module: 'Fees and Scholarship
+  if (error) throw new Error(error.message);
+  return data[0];
+}
+
+// 3. Fetch complaints for a specific Student (Privacy: only their roll_no)
+export async function fetchStudentComplaints(rollNo) {
+  const { data, error } = await supabase
+    .from('complaints')
+    .select('*')
+    .eq('roll_no', rollNo.trim())
+    .order('id', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+// 4. Fetch complaints based on RBAC Role (Admin vs Module Staff vs Sub-Module Staff)
+export async function fetchComplaintsForRole(user) {
+  let query = supabase.from('complaints').select('*').order('id', { ascending: false });
+
+  if (user.role === 'module_staff') {
+    // Can ONLY see complaints in their assigned module (e.g., Transportation)
+    query = query.eq('category', user.assigned_module);
+  } else if (user.role === 'submodule_staff') {
+    // Can ONLY see complaints in their exact sub-module (e.g., Late Bus / Delay in Bus)
+    query = query
+      .eq('category', user.assigned_module)
+      .eq('sub_issue', user.assigned_submodule);
+  }
+  // If user.role === 'admin', no filter is applied -> Admin sees ALL complaints
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+// 5. Staff Action: Solve issue on ground & Inform Admin (CANNOT change official status)
+export async function submitStaffReport(complaintId, staffReport, staffUser) {
+  if (staffUser.role !== 'module_staff' && staffUser.role !== 'submodule_staff') {
+    throw new Error('Unauthorized: Only assigned Module/Sub-Module staff can submit staff reports.');
+  }
+
+  const { data, error } = await supabase
+    .from('complaints')
+    .update({
+      staff_report: staffReport,
+      informed_admin: true,
+      solved_by: `${staffUser.name} (${staffUser.assigned_submodule || staffUser.assigned_module})`,
+    })
+    .eq('id', complaintId)
+    .select();
+
+  if (error) throw new Error(error.message);
+  return data[0];
+}
+
+// 6. Admin-ONLY Action: Change final status (Pending / In Progress / Resolved)
+export async function adminUpdateStatus(complaintId, newStatus, adminNote, currentUser) {
+  if (!currentUser || currentUser.role !== 'admin') {
+    throw new Error('ACCESS DENIED: Only Super Admin has permission to change complaint status.');
+  }
+
+  const { data, error } = await supabase
+    .from('complaints')
+    .update({
+      status: newStatus,
+      admin_note: adminNote,
+    })
+    .eq('id', complaintId)
+    .select();
+
+  if (error) throw new Error(error.message);
+  return data[0];
+}
+
+// 7. Student Action: Submit feedback after Admin marks complaint Resolved
+export async function submitStudentFeedback(complaintId, feedback) {
+  const { data, error } = await supabase
+    .from('complaints')
+    .update({ student_feedback: feedback })
+    .eq('id', complaintId)
+    .select();
+
+  if (error) throw new Error(error.message);
+  return data[0];
+}
