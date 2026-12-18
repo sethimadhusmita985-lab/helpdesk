@@ -14,14 +14,14 @@ import './App.css';
 
 const DEMO_ACCOUNTS = [
   { label: 'Super Admin (All Modules + Status)', email: 'admin@college.edu', pass: 'admin123' },
-  { label: 'Transport Module Head (All Transport)', email: 'transport@college.edu', pass: 'staff123' },
+  { label: 'Transport Head (All Transport)', email: 'transport@college.edu', pass: 'staff123' },
   { label: 'Bus Delay Officer (Sub-Module)', email: 'latebus@college.edu', pass: 'staff123' },
   { label: 'Bus Safety Officer (Sub-Module)', email: 'bussafety@college.edu', pass: 'staff123' },
   { label: 'Hostel Food Officer (Sub-Module)', email: 'hostelfood@college.edu', pass: 'staff123' },
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('student_submit'); // 'student_submit' | 'track' | 'staff_panel'
+  const [activeTab, setActiveTab] = useState('student_submit');
   const [staffUser, setStaffUser] = useState(null);
 
   const [loginEmail, setLoginEmail] = useState('');
@@ -31,7 +31,6 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Student form state
   const [studentName, setStudentName] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [selectedModule, setSelectedModule] = useState('Transportation');
@@ -40,12 +39,10 @@ export default function App() {
   const [description, setDescription] = useState('');
   const [aiPrediction, setAiPrediction] = useState(null);
 
-  // Tracking state
   const [trackRollNo, setTrackRollNo] = useState('');
   const [studentTickets, setStudentTickets] = useState([]);
   const [feedbackDrafts, setFeedbackDrafts] = useState({});
 
-  // Staff / Admin queue state
   const [queueTickets, setQueueTickets] = useState([]);
   const [reportDrafts, setReportDrafts] = useState({});
   const [noteDrafts, setNoteDrafts] = useState({});
@@ -107,7 +104,7 @@ export default function App() {
         description: description.trim(),
         status: 'Pending',
       });
-      setSuccessMsg(`Complaint #${created.id} submitted under ${created.category} → ${created.sub_issue} (Pending).`);
+      setSuccessMsg(`Complaint #${created.id} submitted (${created.category} -> ${created.sub_issue}, Pending).`);
       setSubject('');
       setDescription('');
       setAiPrediction(null);
@@ -152,7 +149,7 @@ export default function App() {
   function handleLogout() {
     setStaffUser(null);
     setQueueTickets([]);
-    setSuccessMsg('Logged out of Staff / Admin Portal.');
+    setSuccessMsg('Logged out.');
   }
 
   async function handleOpenTicket(ticket) {
@@ -187,12 +184,7 @@ export default function App() {
     setLoading(true);
     setErrorMsg('');
     try {
-      await adminUpdateStatus(
-        ticket.id,
-        statusDrafts[ticket.id],
-        noteDrafts[ticket.id] || '',
-        staffUser
-      );
+      await adminUpdateStatus(ticket.id, statusDrafts[ticket.id], noteDrafts[ticket.id] || '', staffUser);
       setSuccessMsg(`Ticket #${ticket.id} status updated to ${statusDrafts[ticket.id]}.`);
       await loadQueue(staffUser);
     } catch (err) {
@@ -243,7 +235,7 @@ export default function App() {
           <textarea placeholder="Describe the issue..." rows={4} value={description} onChange={(e) => handleDescriptionChange(e.target.value)} required />
           {aiPrediction && (
             <div style={{ fontSize: 14, color: '#1e3a8a' }}>
-              AI Suggested: <strong>{aiPrediction.module}</strong> → <strong>{aiPrediction.subModule}</strong> ({aiPrediction.confidence}%)
+              AI Suggested: <strong>{aiPrediction.module}</strong> -&gt; <strong>{aiPrediction.subModule}</strong> ({aiPrediction.confidence}%)
             </div>
           )}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -278,8 +270,8 @@ export default function App() {
           </form>
           {studentTickets.map((t) => (
             <div key={t.id} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 12, background: '#fff' }}>
-              <strong>#{t.id} — {t.subject}</strong> | Status: <strong>{t.status}</strong>
-              <div>{t.category} → {t.sub_issue}</div>
+              <strong>#{t.id} - {t.subject}</strong> | Status: <strong>{t.status}</strong>
+              <div>{t.category} -&gt; {t.sub_issue}</div>
               {t.admin_note && <div>Admin Note: {t.admin_note}</div>}
               {t.staff_report && <div>Staff Report: {t.staff_report}</div>}
               <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
@@ -325,7 +317,7 @@ export default function App() {
               <h2 style={{ margin: 0 }}>
                 {staffUser.role === 'admin'
                   ? 'Super Admin Control Room (All Modules)'
-                  : `Staff Queue — ${staffUser.assigned_module}${staffUser.assigned_submodule ? ` / ${staffUser.assigned_submodule}` : ' (All Sub-Modules)'}`}
+                  : `Staff Queue - ${staffUser.assigned_module}${staffUser.assigned_submodule ? ` / ${staffUser.assigned_submodule}` : ' (All Sub-Modules)'}`}
               </h2>
               <small>{staffUser.name} ({staffUser.email})</small>
             </div>
@@ -340,17 +332,16 @@ export default function App() {
           {queueTickets.map((t) => (
             <div key={t.id} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 12, background: '#fff' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <strong>#{t.id} — {t.subject}</strong>
+                <strong>#{t.id} - {t.subject}</strong>
                 <span>Status: <strong>{t.status}</strong></span>
               </div>
-              <div>Student: {t.student_name} ({t.roll_no}) | {t.category} → {t.sub_issue}</div>
+              <div>Student: {t.student_name} ({t.roll_no}) | {t.category} -&gt; {t.sub_issue}</div>
               <p style={{ margin: '8px 0' }}>{t.description}</p>
               <div style={{ fontSize: 13, color: '#475569' }}>
                 Opened by staff: {t.opened_by_staff ? 'Yes' : 'No'} | Informed Admin: {t.informed_admin ? 'Yes' : 'No'}
                 {t.solved_by ? ` | Solved by: ${t.solved_by}` : ''}
               </div>
 
-              {/* Staff actions (available to assigned staff and admin) */}
               <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
                 <button type="button" onClick={() => handleOpenTicket(t)} disabled={loading}>
                   Mark Opened &amp; Inform Admin
@@ -368,7 +359,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* ONLY Super Admin can change status & admin_note */}
               {staffUser.role === 'admin' && (
                 <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <select
