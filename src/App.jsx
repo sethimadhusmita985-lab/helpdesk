@@ -21,7 +21,6 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function App() {
-  // 'student_submit' | 'track' | 'staff_portal' | 'admin_portal'
   const [activeTab, setActiveTab] = useState('student_submit');
   const [sessionUser, setSessionUser] = useState(null);
 
@@ -32,7 +31,6 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Student submit form
   const [studentName, setStudentName] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [selectedModule, setSelectedModule] = useState('Transportation');
@@ -41,12 +39,10 @@ export default function App() {
   const [description, setDescription] = useState('');
   const [aiPrediction, setAiPrediction] = useState(null);
 
-  // Track complaints
   const [trackRollNo, setTrackRollNo] = useState('');
   const [studentTickets, setStudentTickets] = useState([]);
   const [feedbackDrafts, setFeedbackDrafts] = useState({});
 
-  // Queue state (only populated after valid login)
   const [queueTickets, setQueueTickets] = useState([]);
   const [reportDrafts, setReportDrafts] = useState({});
   const [noteDrafts, setNoteDrafts] = useState({});
