@@ -9,6 +9,25 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+function normalizeModuleKey(value) {
+  const clean = (value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+issues$/i, '')
+    .replace(/&/g, 'and')
+    .replace(/\s+/g, ' ');
+
+  if (clean === 'transport' || clean === 'transportation') return 'transportation';
+  if (clean === 'exam' || clean === 'examination') return 'examination';
+  if (clean === 'fees' || clean === 'fees and scholarship') return 'fees and scholarship';
+  if (clean === 'hostel') return 'hostel';
+  if (clean === 'library') return 'library';
+  if (clean === 'it' || clean === 'technical' || clean === 'technical and it') return 'technical and it';
+  if (clean === 'academic' || clean === 'academics') return 'academic';
+  if (clean.includes('welfare')) return 'student welfare and personal issues';
+  return clean;
+}
+
 /**
  * Authenticates Admin or Module Staff against public.staff_users
  */
@@ -89,7 +108,6 @@ export async function fetchStudentComplaints(rollNo) {
 
 /**
  * Fetches complaints isolated by user role (Super Admin sees all; Staff sees only their module/sub-module)
- * Uses case-insensitive, trimmed matching so older rows with minor formatting differences still appear.
  */
 export async function fetchComplaintsForRole(user) {
   if (!user) return [];
@@ -106,11 +124,11 @@ export async function fetchComplaintsForRole(user) {
   const rows = data || [];
   if (user.role === 'admin') return rows;
 
-  const targetModule = (user.assigned_module || '').trim().toLowerCase();
+  const targetModule = normalizeModuleKey(user.assigned_module);
   const targetSub = (user.assigned_submodule || '').trim().toLowerCase();
 
   return rows.filter((row) => {
-    const rowMod = (row.category || '').trim().toLowerCase();
+    const rowMod = normalizeModuleKey(row.category);
     const rowSub = (row.sub_issue || '').trim().toLowerCase();
     if (targetModule && rowMod !== targetModule) return false;
     if (targetSub && rowSub !== targetSub) return false;
