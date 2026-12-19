@@ -89,31 +89,33 @@ export async function fetchStudentComplaints(rollNo) {
 
 /**
  * Fetches complaints isolated by user role (Super Admin sees all; Staff sees only their module/sub-module)
+ * Uses case-insensitive, trimmed matching so older rows with minor formatting differences still appear.
  */
 export async function fetchComplaintsForRole(user) {
   if (!user) return [];
 
-  let query = supabase
+  const { data, error } = await supabase
     .from('complaints')
     .select('*')
     .order('id', { ascending: false });
-
-  if (user.role !== 'admin') {
-    if (user.assigned_module) {
-      query = query.eq('category', user.assigned_module);
-    }
-    if (user.assigned_submodule) {
-      query = query.eq('sub_issue', user.assigned_submodule);
-    }
-  }
-
-  const { data, error } = await query;
 
   if (error) {
     throw new Error(error.message || 'Failed to fetch role complaints.');
   }
 
-  return data || [];
+  const rows = data || [];
+  if (user.role === 'admin') return rows;
+
+  const targetModule = (user.assigned_module || '').trim().toLowerCase();
+  const targetSub = (user.assigned_submodule || '').trim().toLowerCase();
+
+  return rows.filter((row) => {
+    const rowMod = (row.category || '').trim().toLowerCase();
+    const rowSub = (row.sub_issue || '').trim().toLowerCase();
+    if (targetModule && rowMod !== targetModule) return false;
+    if (targetSub && rowSub !== targetSub) return false;
+    return true;
+  });
 }
 
 /**
