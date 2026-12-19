@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MODULES, classifyComplaint } from './aiClassifier';
 import {
   loginStaff,
@@ -12,15 +12,43 @@ import {
 } from './api';
 import './App.css';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Super Admin', email: 'admin@college.edu', pass: 'admin123', portal: 'admin' },
-  { label: 'Transport Staff (All Transport)', email: 'transport@college.edu', pass: 'staff123', portal: 'staff' },
-  { label: 'Bus Delay Staff', email: 'latebus@college.edu', pass: 'staff123', portal: 'staff' },
-  { label: 'Bus Safety Staff', email: 'bussafety@college.edu', pass: 'staff123', portal: 'staff' },
-  { label: 'Hostel Food Staff', email: 'hostelfood@college.edu', pass: 'staff123', portal: 'staff' },
-];
+const ADMIN_ACCOUNT = {
+  label: 'Super Admin',
+  email: 'admin@college.edu',
+  pass: 'admin123',
+  portal: 'admin',
+};
+
+function buildModuleStaffAccounts(modulesObj) {
+  const slugMap = {
+    Academic: 'academic',
+    Examination: 'exam',
+    'Fees and Scholarship': 'fees',
+    Hostel: 'hostel',
+    Library: 'library',
+    'Technical and IT': 'it',
+    Transportation: 'transport',
+    'Student Welfare and Personal Issues': 'welfare',
+  };
+
+  return Object.keys(modulesObj || {}).map((moduleName) => {
+    const slug =
+      slugMap[moduleName] ||
+      moduleName.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    return {
+      label: `${moduleName} Staff`,
+      moduleName,
+      email: `${slug}@college.edu`,
+      pass: 'staff123',
+      portal: 'staff',
+    };
+  });
+}
 
 export default function App() {
+  const moduleNames = useMemo(() => Object.keys(MODULES || {}), []);
+  const staffAccounts = useMemo(() => buildModuleStaffAccounts(MODULES), []);
+
   const [activeTab, setActiveTab] = useState('student_submit');
   const [sessionUser, setSessionUser] = useState(null);
 
@@ -33,8 +61,10 @@ export default function App() {
 
   const [studentName, setStudentName] = useState('');
   const [rollNo, setRollNo] = useState('');
-  const [selectedModule, setSelectedModule] = useState('Transportation');
-  const [selectedSubModule, setSelectedSubModule] = useState(MODULES.Transportation[0]);
+  const [selectedModule, setSelectedModule] = useState(moduleNames[0] || 'Academic');
+  const [selectedSubModule, setSelectedSubModule] = useState(
+    (MODULES[moduleNames[0]] && MODULES[moduleNames[0]][0]) || ''
+  );
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [aiPrediction, setAiPrediction] = useState(null);
@@ -44,6 +74,7 @@ export default function App() {
   const [feedbackDrafts, setFeedbackDrafts] = useState({});
 
   const [queueTickets, setQueueTickets] = useState([]);
+  const [selectedQueueModule, setSelectedQueueModule] = useState('ALL');
   const [reportDrafts, setReportDrafts] = useState({});
   const [noteDrafts, setNoteDrafts] = useState({});
   const [statusDrafts, setStatusDrafts] = useState({});
@@ -61,11 +92,12 @@ export default function App() {
     setErrorMsg('');
     try {
       const rows = await fetchComplaintsForRole(user);
-      setQueueTickets(rows || []);
+      const list = rows || [];
+      setQueueTickets(list);
       const nextStatus = {};
       const nextNotes = {};
       const nextReports = {};
-      for (const r of rows || []) {
+      for (const r of list) {
         nextStatus[r.id] = r.status || 'Pending';
         nextNotes[r.id] = r.admin_note || '';
         nextReports[r.id] = r.staff_report || '';
@@ -91,12 +123,14 @@ export default function App() {
     setSuccessMsg('');
     setLoginEmail('');
     setLoginPasscode('');
+    setSelectedQueueModule('ALL');
     setActiveTab(portalTab);
   }
 
   function handleLogout() {
     setSessionUser(null);
     setQueueTickets([]);
+    setSelectedQueueModule('ALL');
     setLoginEmail('');
     setLoginPasscode('');
     setSuccessMsg('Signed out.');
@@ -108,7 +142,7 @@ export default function App() {
     setAiPrediction(pred);
     if (pred && MODULES[pred.module]) {
       setSelectedModule(pred.module);
-      setSelectedSubModule(pred.subModule);
+      setSelectedSubModule(MODULES[pred.module][0] || '');
     }
   }
 
@@ -163,7 +197,7 @@ export default function App() {
       if (requiredPortal === 'admin' && user.role !== 'admin') {
         setSessionUser(null);
         setQueueTickets([]);
-        throw new Error('Access denied: This account is not a Super Admin.');
+        throw new Error('Access denied: Only Super Admin can log into Admin Panel.');
       }
 
       if (requiredPortal === 'staff' && user.role === 'admin') {
@@ -173,6 +207,7 @@ export default function App() {
       }
 
       setSessionUser(user);
+      setSelectedQueueModule(user.role === 'admin' ? 'ALL' : user.assigned_module || 'ALL');
       setSuccessMsg(`Welcome, ${user.name}.`);
       await loadQueue(user);
     } catch (err) {
@@ -247,8 +282,13 @@ export default function App() {
     (activeTab === 'admin_portal' && !isAdminLoggedIn) ||
     (activeTab === 'staff_portal' && !isStaffLoggedIn);
 
+  const visibleQueueTickets =
+    isAdminLoggedIn && selectedQueueModule !== 'ALL'
+      ? queueTickets.filter((t) => t.category === selectedQueueModule)
+      : queueTickets;
+
   return (
-    <div style={{ maxWidth: 980, margin: '0 auto', padding: 20, fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ maxWidth: 1020, margin: '0 auto', padding: 20, fontFamily: 'system-ui, sans-serif' }}>
       <header style={{ background: '#1d4ed8', color: '#fff', padding: 20, borderRadius: 10, marginBottom: 20 }}>
         <h1 style={{ margin: 0 }}>Student Help Desk</h1>
         <p style={{ margin: '6px 0 14px' }}>Role-Gated Admin &amp; Module Staff Portals</p>
@@ -268,7 +308,7 @@ export default function App() {
           <h2>Submit Complaint</h2>
           <input placeholder="Student Name" value={studentName} onChange={(e) => setStudentName(e.target.value)} required />
           <input placeholder="Roll Number" value={rollNo} onChange={(e) => setRollNo(e.target.value)} required />
-          <input placeholder="Subject (e.g., Bus delayed)" value={subject} onChange={(e) => setSubject(e.target.value)} required />
+          <input placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} required />
           <textarea placeholder="Describe the issue..." rows={4} value={description} onChange={(e) => handleDescriptionChange(e.target.value)} required />
           {aiPrediction && (
             <div style={{ fontSize: 14, color: '#1e3a8a' }}>
@@ -281,10 +321,10 @@ export default function App() {
               onChange={(e) => {
                 const mod = e.target.value;
                 setSelectedModule(mod);
-                setSelectedSubModule(MODULES[mod][0]);
+                setSelectedSubModule((MODULES[mod] && MODULES[mod][0]) || '');
               }}
             >
-              {Object.keys(MODULES).map((mod) => (
+              {moduleNames.map((mod) => (
                 <option key={mod} value={mod}>{mod}</option>
               ))}
             </select>
@@ -332,14 +372,23 @@ export default function App() {
           <h2>{activeTab === 'admin_portal' ? 'Super Admin Login' : 'Module Staff Login'}</h2>
           <p style={{ margin: 0, color: '#475569', fontSize: 14 }}>
             {activeTab === 'admin_portal'
-              ? 'Enter Super Admin credentials to access all modules and update ticket statuses.'
-              : 'Enter your assigned module/sub-module staff credentials (e.g., Transport staff only see Transport issues).'}
+              ? 'Sign in as Super Admin to view all departments and update complaint statuses.'
+              : 'Select or enter your department staff account to view only your assigned module issues.'}
           </p>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {DEMO_ACCOUNTS
-              .filter((a) => (activeTab === 'admin_portal' ? a.portal === 'admin' : a.portal === 'staff'))
-              .map((acc) => (
+            {activeTab === 'admin_portal' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginEmail(ADMIN_ACCOUNT.email);
+                  setLoginPasscode(ADMIN_ACCOUNT.pass);
+                }}
+              >
+                Fill {ADMIN_ACCOUNT.label}
+              </button>
+            ) : (
+              staffAccounts.map((acc) => (
                 <button
                   key={acc.email}
                   type="button"
@@ -348,9 +397,10 @@ export default function App() {
                     setLoginPasscode(acc.pass);
                   }}
                 >
-                  Fill {acc.label}
+                  {acc.label}
                 </button>
-              ))}
+              ))
+            )}
           </div>
 
           <input
@@ -380,19 +430,30 @@ export default function App() {
               <h2 style={{ margin: 0 }}>
                 {isAdminLoggedIn
                   ? 'Super Admin Control Room (All Modules)'
-                  : `Staff Queue - ${sessionUser.assigned_module}${sessionUser.assigned_submodule ? ` / ${sessionUser.assigned_submodule}` : ' (All Sub-Modules)'}`}
+                  : `Staff Queue - ${sessionUser.assigned_module}${sessionUser.assigned_submodule ? ` / ${sessionUser.assigned_submodule}` : ''}`}
               </h2>
               <small>{sessionUser.name} ({sessionUser.email})</small>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {isAdminLoggedIn && (
+                <select
+                  value={selectedQueueModule}
+                  onChange={(e) => setSelectedQueueModule(e.target.value)}
+                >
+                  <option value="ALL">All Modules</option>
+                  {moduleNames.map((mod) => (
+                    <option key={mod} value={mod}>{mod}</option>
+                  ))}
+                </select>
+              )}
               <button type="button" onClick={() => loadQueue(sessionUser)}>Refresh</button>
               <button type="button" onClick={handleLogout}>Logout</button>
             </div>
           </div>
 
-          {queueTickets.length === 0 && <p>No complaints in your assigned scope.</p>}
+          {visibleQueueTickets.length === 0 && <p>No complaints in this module queue.</p>}
 
-          {queueTickets.map((t) => (
+          {visibleQueueTickets.map((t) => (
             <div key={t.id} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 12, background: '#fff' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <strong>#{t.id} - {t.subject}</strong>
