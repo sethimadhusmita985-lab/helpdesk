@@ -167,22 +167,19 @@ export async function submitStaffReport(ticketId, reportText, user) {
 }
 
 /**
- * Super Admin updates complaint status (Pending -> In Progress -> Resolved) and admin note
+ * Super Admin updates complaint status (Pending -> In Progress -> Resolved) and admin note via RPC
  */
 export async function adminUpdateStatus(ticketId, newStatus, adminNote, user) {
   if (!user || user.role !== 'admin') {
-    throw new Error('Only Super Admin can change ticket status.');
+    throw new Error('RBAC VIOLATION: Only Super Admin can update complaint status.');
   }
 
-  const { data, error } = await supabase
-    .from('complaints')
-    .update({
-      status: newStatus,
-      admin_note: (adminNote || '').trim(),
-    })
-    .eq('id', ticketId)
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('admin_update_complaint_status', {
+    p_ticket_id: ticketId,
+    p_status: newStatus,
+    p_admin_note: (adminNote || '').trim(),
+    p_actor_email: user.email,
+  });
 
   if (error) {
     throw new Error(error.message || 'Failed to update complaint status.');
