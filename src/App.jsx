@@ -10,6 +10,7 @@ import {
   adminUpdateStatus,
   submitStudentFeedback,
 } from './api';
+import StaffModuleWorkspace from './components/StaffModuleWorkspace';
 import './App.css';
 
 const ADMIN_ACCOUNT = {
@@ -32,9 +33,7 @@ function buildModuleStaffAccounts(modulesObj) {
   };
 
   return Object.keys(modulesObj || {}).map((moduleName) => {
-    const slug =
-      slugMap[moduleName] ||
-      moduleName.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const slug = slugMap[moduleName] || moduleName.toLowerCase().replace(/[^a-z0-9]+/g, '');
     return {
       label: `${moduleName} Staff`,
       moduleName,
@@ -79,8 +78,7 @@ export default function App() {
   const [noteDrafts, setNoteDrafts] = useState({});
   const [statusDrafts, setStatusDrafts] = useState({});
 
-  const isAdminLoggedIn =
-    sessionUser?.role === 'admin' && activeTab === 'admin_portal';
+  const isAdminLoggedIn = sessionUser?.role === 'admin' && activeTab === 'admin_portal';
   const isStaffLoggedIn =
     sessionUser &&
     (sessionUser.role === 'module_staff' || sessionUser.role === 'submodule_staff') &&
@@ -208,7 +206,7 @@ export default function App() {
 
       setSessionUser(user);
       setSelectedQueueModule(user.role === 'admin' ? 'ALL' : user.assigned_module || 'ALL');
-      setSuccessMsg(`Welcome, ${user.name}.`);
+      setSuccessMsg(`Welcome to ${user.assigned_module || 'Admin'} workspace, ${user.name}.`);
       await loadQueue(user);
     } catch (err) {
       setErrorMsg(err.message);
@@ -282,10 +280,10 @@ export default function App() {
     (activeTab === 'admin_portal' && !isAdminLoggedIn) ||
     (activeTab === 'staff_portal' && !isStaffLoggedIn);
 
-  const visibleQueueTickets =
-    isAdminLoggedIn && selectedQueueModule !== 'ALL'
-      ? queueTickets.filter((t) => t.category === selectedQueueModule)
-      : queueTickets;
+  const visibleAdminTickets =
+    selectedQueueModule === 'ALL'
+      ? queueTickets
+      : queueTickets.filter((t) => t.category === selectedQueueModule);
 
   return (
     <div style={{ maxWidth: 1020, margin: '0 auto', padding: 20, fontFamily: 'system-ui, sans-serif' }}>
@@ -373,7 +371,7 @@ export default function App() {
           <p style={{ margin: 0, color: '#475569', fontSize: 14 }}>
             {activeTab === 'admin_portal'
               ? 'Sign in as Super Admin to view all departments and update complaint statuses.'
-              : 'Select or enter your department staff account to view only your assigned module issues.'}
+              : 'Select or enter your department staff account to open your dedicated module workspace.'}
           </p>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -423,37 +421,42 @@ export default function App() {
         </form>
       )}
 
-      {(isAdminLoggedIn || isStaffLoggedIn) && (
+      {isStaffLoggedIn && (
+        <StaffModuleWorkspace
+          sessionUser={sessionUser}
+          tickets={queueTickets}
+          loading={loading}
+          reportDrafts={reportDrafts}
+          onReportDraftChange={(id, val) => setReportDrafts((prev) => ({ ...prev, [id]: val }))}
+          onRefresh={() => loadQueue(sessionUser)}
+          onLogout={handleLogout}
+          onOpenTicket={handleOpenTicket}
+          onSaveReport={handleSaveReport}
+        />
+      )}
+
+      {isAdminLoggedIn && (
         <div style={{ background: '#f8fafc', padding: 20, borderRadius: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
             <div>
-              <h2 style={{ margin: 0 }}>
-                {isAdminLoggedIn
-                  ? 'Super Admin Control Room (All Modules)'
-                  : `Staff Queue - ${sessionUser.assigned_module}${sessionUser.assigned_submodule ? ` / ${sessionUser.assigned_submodule}` : ''}`}
-              </h2>
+              <h2 style={{ margin: 0 }}>Super Admin Control Room (All Modules)</h2>
               <small>{sessionUser.name} ({sessionUser.email})</small>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {isAdminLoggedIn && (
-                <select
-                  value={selectedQueueModule}
-                  onChange={(e) => setSelectedQueueModule(e.target.value)}
-                >
-                  <option value="ALL">All Modules</option>
-                  {moduleNames.map((mod) => (
-                    <option key={mod} value={mod}>{mod}</option>
-                  ))}
-                </select>
-              )}
+              <select value={selectedQueueModule} onChange={(e) => setSelectedQueueModule(e.target.value)}>
+                <option value="ALL">All Modules</option>
+                {moduleNames.map((mod) => (
+                  <option key={mod} value={mod}>{mod}</option>
+                ))}
+              </select>
               <button type="button" onClick={() => loadQueue(sessionUser)}>Refresh</button>
               <button type="button" onClick={handleLogout}>Logout</button>
             </div>
           </div>
 
-          {visibleQueueTickets.length === 0 && <p>No complaints in this module queue.</p>}
+          {visibleAdminTickets.length === 0 && <p>No complaints in this module queue.</p>}
 
-          {visibleQueueTickets.map((t) => (
+          {visibleAdminTickets.map((t) => (
             <div key={t.id} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 12, background: '#fff' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <strong>#{t.id} - {t.subject}</strong>
@@ -465,45 +468,27 @@ export default function App() {
                 Opened by staff: {t.opened_by_staff ? 'Yes' : 'No'} | Informed Admin: {t.informed_admin ? 'Yes' : 'No'}
                 {t.solved_by ? ` | Solved by: ${t.solved_by}` : ''}
               </div>
+              {t.staff_report && <div style={{ marginTop: 6, fontSize: 13 }}><strong>Staff Report:</strong> {t.staff_report}</div>}
 
-              <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                <button type="button" onClick={() => handleOpenTicket(t)} disabled={loading}>
-                  Mark Opened &amp; Inform Admin
+              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <select
+                  value={statusDrafts[t.id] ?? t.status}
+                  onChange={(e) => setStatusDrafts({ ...statusDrafts, [t.id]: e.target.value })}
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Resolved">Resolved</option>
+                </select>
+                <input
+                  style={{ flex: 1, minWidth: 200 }}
+                  placeholder="Admin note..."
+                  value={noteDrafts[t.id] ?? ''}
+                  onChange={(e) => setNoteDrafts({ ...noteDrafts, [t.id]: e.target.value })}
+                />
+                <button type="button" onClick={() => handleAdminStatusSave(t)} disabled={loading}>
+                  Update Status
                 </button>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    style={{ flex: 1 }}
-                    placeholder="Ground resolution / staff report..."
-                    value={reportDrafts[t.id] ?? ''}
-                    onChange={(e) => setReportDrafts({ ...reportDrafts, [t.id]: e.target.value })}
-                  />
-                  <button type="button" onClick={() => handleSaveReport(t)} disabled={loading}>
-                    Submit Report to Admin
-                  </button>
-                </div>
               </div>
-
-              {isAdminLoggedIn && (
-                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <select
-                    value={statusDrafts[t.id] ?? t.status}
-                    onChange={(e) => setStatusDrafts({ ...statusDrafts, [t.id]: e.target.value })}
-                  >
-                    <option value="Pending">Pending</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Resolved">Resolved</option>
-                  </select>
-                  <input
-                    style={{ flex: 1, minWidth: 200 }}
-                    placeholder="Admin note..."
-                    value={noteDrafts[t.id] ?? ''}
-                    onChange={(e) => setNoteDrafts({ ...noteDrafts, [t.id]: e.target.value })}
-                  />
-                  <button type="button" onClick={() => handleAdminStatusSave(t)} disabled={loading}>
-                    Update Status
-                  </button>
-                </div>
-              )}
             </div>
           ))}
         </div>
