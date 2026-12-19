@@ -13,16 +13,17 @@ import {
 import './App.css';
 
 const DEMO_ACCOUNTS = [
-  { label: 'Super Admin (All Modules + Status)', email: 'admin@college.edu', pass: 'admin123' },
-  { label: 'Transport Head (All Transport)', email: 'transport@college.edu', pass: 'staff123' },
-  { label: 'Bus Delay Officer (Sub-Module)', email: 'latebus@college.edu', pass: 'staff123' },
-  { label: 'Bus Safety Officer (Sub-Module)', email: 'bussafety@college.edu', pass: 'staff123' },
-  { label: 'Hostel Food Officer (Sub-Module)', email: 'hostelfood@college.edu', pass: 'staff123' },
+  { label: 'Super Admin', email: 'admin@college.edu', pass: 'admin123', portal: 'admin' },
+  { label: 'Transport Staff (All Transport)', email: 'transport@college.edu', pass: 'staff123', portal: 'staff' },
+  { label: 'Bus Delay Staff', email: 'latebus@college.edu', pass: 'staff123', portal: 'staff' },
+  { label: 'Bus Safety Staff', email: 'bussafety@college.edu', pass: 'staff123', portal: 'staff' },
+  { label: 'Hostel Food Staff', email: 'hostelfood@college.edu', pass: 'staff123', portal: 'staff' },
 ];
 
 export default function App() {
+  // 'student_submit' | 'track' | 'staff_portal' | 'admin_portal'
   const [activeTab, setActiveTab] = useState('student_submit');
-  const [staffUser, setStaffUser] = useState(null);
+  const [sessionUser, setSessionUser] = useState(null);
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPasscode, setLoginPasscode] = useState('');
@@ -31,6 +32,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Student submit form
   const [studentName, setStudentName] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [selectedModule, setSelectedModule] = useState('Transportation');
@@ -39,16 +41,25 @@ export default function App() {
   const [description, setDescription] = useState('');
   const [aiPrediction, setAiPrediction] = useState(null);
 
+  // Track complaints
   const [trackRollNo, setTrackRollNo] = useState('');
   const [studentTickets, setStudentTickets] = useState([]);
   const [feedbackDrafts, setFeedbackDrafts] = useState({});
 
+  // Queue state (only populated after valid login)
   const [queueTickets, setQueueTickets] = useState([]);
   const [reportDrafts, setReportDrafts] = useState({});
   const [noteDrafts, setNoteDrafts] = useState({});
   const [statusDrafts, setStatusDrafts] = useState({});
 
-  async function loadQueue(user = staffUser) {
+  const isAdminLoggedIn =
+    sessionUser?.role === 'admin' && activeTab === 'admin_portal';
+  const isStaffLoggedIn =
+    sessionUser &&
+    (sessionUser.role === 'module_staff' || sessionUser.role === 'submodule_staff') &&
+    activeTab === 'staff_portal';
+
+  async function loadQueue(user = sessionUser) {
     if (!user) return;
     setLoading(true);
     setErrorMsg('');
@@ -74,10 +85,26 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (activeTab === 'staff_panel' && staffUser) {
-      loadQueue(staffUser);
+    if ((isAdminLoggedIn || isStaffLoggedIn) && sessionUser) {
+      loadQueue(sessionUser);
     }
-  }, [activeTab, staffUser]);
+  }, [activeTab, sessionUser]);
+
+  function openPortal(portalTab) {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setLoginEmail('');
+    setLoginPasscode('');
+    setActiveTab(portalTab);
+  }
+
+  function handleLogout() {
+    setSessionUser(null);
+    setQueueTickets([]);
+    setLoginEmail('');
+    setLoginPasscode('');
+    setSuccessMsg('Signed out.');
+  }
 
   function handleDescriptionChange(val) {
     setDescription(val);
@@ -129,15 +156,28 @@ export default function App() {
     }
   }
 
-  async function handleStaffLogin(e) {
+  async function handlePortalLogin(e, requiredPortal) {
     e.preventDefault();
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
     try {
       const user = await loginStaff(loginEmail, loginPasscode);
-      setStaffUser(user);
-      setSuccessMsg(`Signed in as ${user.name} (${user.role}).`);
+
+      if (requiredPortal === 'admin' && user.role !== 'admin') {
+        setSessionUser(null);
+        setQueueTickets([]);
+        throw new Error('Access denied: This account is not a Super Admin.');
+      }
+
+      if (requiredPortal === 'staff' && user.role === 'admin') {
+        setSessionUser(null);
+        setQueueTickets([]);
+        throw new Error('Please use the Admin Panel login for Super Admin accounts.');
+      }
+
+      setSessionUser(user);
+      setSuccessMsg(`Welcome, ${user.name}.`);
       await loadQueue(user);
     } catch (err) {
       setErrorMsg(err.message);
@@ -146,19 +186,13 @@ export default function App() {
     }
   }
 
-  function handleLogout() {
-    setStaffUser(null);
-    setQueueTickets([]);
-    setSuccessMsg('Logged out.');
-  }
-
   async function handleOpenTicket(ticket) {
     setLoading(true);
     setErrorMsg('');
     try {
-      await markOpenedByStaff(ticket.id, `Opened by ${staffUser.name}`, staffUser);
+      await markOpenedByStaff(ticket.id, `Opened by ${sessionUser.name}`, sessionUser);
       setSuccessMsg(`Ticket #${ticket.id} marked opened & Admin notified.`);
-      await loadQueue(staffUser);
+      await loadQueue(sessionUser);
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -170,9 +204,9 @@ export default function App() {
     setLoading(true);
     setErrorMsg('');
     try {
-      await submitStaffReport(ticket.id, reportDrafts[ticket.id] || '', staffUser);
+      await submitStaffReport(ticket.id, reportDrafts[ticket.id] || '', sessionUser);
       setSuccessMsg(`Report saved for Ticket #${ticket.id}; Admin informed.`);
-      await loadQueue(staffUser);
+      await loadQueue(sessionUser);
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -181,12 +215,16 @@ export default function App() {
   }
 
   async function handleAdminStatusSave(ticket) {
+    if (sessionUser?.role !== 'admin') {
+      setErrorMsg('Only Super Admin can change ticket status.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     try {
-      await adminUpdateStatus(ticket.id, statusDrafts[ticket.id], noteDrafts[ticket.id] || '', staffUser);
-      setSuccessMsg(`Ticket #${ticket.id} status updated to ${statusDrafts[ticket.id]}.`);
-      await loadQueue(staffUser);
+      await adminUpdateStatus(ticket.id, statusDrafts[ticket.id], noteDrafts[ticket.id] || '', sessionUser);
+      setSuccessMsg(`Ticket #${ticket.id} updated to ${statusDrafts[ticket.id]}.`);
+      await loadQueue(sessionUser);
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -209,17 +247,20 @@ export default function App() {
     }
   }
 
+  const showingLoginGate =
+    (activeTab === 'admin_portal' && !isAdminLoggedIn) ||
+    (activeTab === 'staff_portal' && !isStaffLoggedIn);
+
   return (
     <div style={{ maxWidth: 980, margin: '0 auto', padding: 20, fontFamily: 'system-ui, sans-serif' }}>
       <header style={{ background: '#1d4ed8', color: '#fff', padding: 20, borderRadius: 10, marginBottom: 20 }}>
         <h1 style={{ margin: 0 }}>Student Help Desk</h1>
-        <p style={{ margin: '6px 0 14px' }}>AI Routing + Role-Based Staff &amp; Super Admin Portal</p>
+        <p style={{ margin: '6px 0 14px' }}>Role-Gated Admin &amp; Module Staff Portals</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" onClick={() => setActiveTab('student_submit')}>Submit Complaint</button>
           <button type="button" onClick={() => setActiveTab('track')}>Track Complaints</button>
-          <button type="button" onClick={() => setActiveTab('staff_panel')}>
-            {staffUser ? `Admin / Staff Panel (${staffUser.role})` : 'Staff / Admin Login'}
-          </button>
+          <button type="button" onClick={() => openPortal('staff_portal')}>Staff Panel</button>
+          <button type="button" onClick={() => openPortal('admin_portal')}>Admin Panel</button>
         </div>
       </header>
 
@@ -287,42 +328,68 @@ export default function App() {
         </div>
       )}
 
-      {activeTab === 'staff_panel' && !staffUser && (
-        <form onSubmit={handleStaffLogin} style={{ display: 'grid', gap: 12, background: '#f8fafc', padding: 20, borderRadius: 10 }}>
-          <h2>Staff / Super Admin Login</h2>
+      {showingLoginGate && (
+        <form
+          onSubmit={(e) => handlePortalLogin(e, activeTab === 'admin_portal' ? 'admin' : 'staff')}
+          style={{ display: 'grid', gap: 12, background: '#f8fafc', padding: 20, borderRadius: 10 }}
+        >
+          <h2>{activeTab === 'admin_portal' ? 'Super Admin Login' : 'Module Staff Login'}</h2>
+          <p style={{ margin: 0, color: '#475569', fontSize: 14 }}>
+            {activeTab === 'admin_portal'
+              ? 'Enter Super Admin credentials to access all modules and update ticket statuses.'
+              : 'Enter your assigned module/sub-module staff credentials (e.g., Transport staff only see Transport issues).'}
+          </p>
+
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                onClick={() => {
-                  setLoginEmail(acc.email);
-                  setLoginPasscode(acc.pass);
-                }}
-              >
-                {acc.label}
-              </button>
-            ))}
+            {DEMO_ACCOUNTS
+              .filter((a) => (activeTab === 'admin_portal' ? a.portal === 'admin' : a.portal === 'staff'))
+              .map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={() => {
+                    setLoginEmail(acc.email);
+                    setLoginPasscode(acc.pass);
+                  }}
+                >
+                  Fill {acc.label}
+                </button>
+              ))}
           </div>
-          <input placeholder="Staff / Admin Email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} required />
-          <input type="password" placeholder="Passcode" value={loginPasscode} onChange={(e) => setLoginPasscode(e.target.value)} required />
-          <button type="submit" disabled={loading}>{loading ? 'Signing in...' : 'Sign In'}</button>
+
+          <input
+            type="email"
+            placeholder={activeTab === 'admin_portal' ? 'Admin Email' : 'Staff Email'}
+            value={loginEmail}
+            onChange={(e) => setLoginEmail(e.target.value)}
+            required
+          />
+          <input
+            type="password"
+            placeholder="Password / Passcode"
+            value={loginPasscode}
+            onChange={(e) => setLoginPasscode(e.target.value)}
+            required
+          />
+          <button type="submit" disabled={loading}>
+            {loading ? 'Verifying...' : activeTab === 'admin_portal' ? 'Login to Admin Panel' : 'Login to Staff Panel'}
+          </button>
         </form>
       )}
 
-      {activeTab === 'staff_panel' && staffUser && (
+      {(isAdminLoggedIn || isStaffLoggedIn) && (
         <div style={{ background: '#f8fafc', padding: 20, borderRadius: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
             <div>
               <h2 style={{ margin: 0 }}>
-                {staffUser.role === 'admin'
+                {isAdminLoggedIn
                   ? 'Super Admin Control Room (All Modules)'
-                  : `Staff Queue - ${staffUser.assigned_module}${staffUser.assigned_submodule ? ` / ${staffUser.assigned_submodule}` : ' (All Sub-Modules)'}`}
+                  : `Staff Queue - ${sessionUser.assigned_module}${sessionUser.assigned_submodule ? ` / ${sessionUser.assigned_submodule}` : ' (All Sub-Modules)'}`}
               </h2>
-              <small>{staffUser.name} ({staffUser.email})</small>
+              <small>{sessionUser.name} ({sessionUser.email})</small>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" onClick={() => loadQueue(staffUser)}>Refresh</button>
+              <button type="button" onClick={() => loadQueue(sessionUser)}>Refresh</button>
               <button type="button" onClick={handleLogout}>Logout</button>
             </div>
           </div>
@@ -359,7 +426,7 @@ export default function App() {
                 </div>
               </div>
 
-              {staffUser.role === 'admin' && (
+              {isAdminLoggedIn && (
                 <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <select
                     value={statusDrafts[t.id] ?? t.status}
