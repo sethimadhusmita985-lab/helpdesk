@@ -20,4 +20,28 @@ const STAFF_MODULES_ROW_1 = [
 
 const STAFF_MODULES_ROW_2 = [
   { key: "library", label: "Library Staff", email: "library@college.edu", icon: "book" },
-  { key: "technical", label: "Technical and IT Staff", email: "it@
+  { key: "technical", label: "Technical and IT Staff", email: "it@college.edu", icon: "monitor" },
+  { key: "welfare", label: "Student Welfare and Personal Issues Staff", email: "welfare@college.edu", icon: "welfare" },
+];
+
+function ModuleIcon({ type }) {
+  const props = {
+    width: 22,
+    height: 22,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+  };
+
+  switch (type) {
+    case "bus":
+      return (
+        <svg {...props}>
+          <rect x="4" y="3" width="16" height="14" rx="3" />
+          <path d="M4 11h16M8 17v2M16 17v2M7 14h.01M17 14h.01" />
+        </svg>
+      );
