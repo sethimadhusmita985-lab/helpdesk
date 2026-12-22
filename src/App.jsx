@@ -378,15 +378,26 @@ export default function App() {
 
   async function handleAdminStatusUpdate(complaintId, newStatus) {
     if (!supabase) return;
-    const note = adminNoteDrafts[complaintId] || null;
-    const { error } = await supabase.rpc("admin_update_complaint_status", {
-      p_complaint_id: complaintId,
-      p_new_status: newStatus,
-      p_admin_note: note,
-    });
+    setErrorMessage("");
+    setStatusMessage("");
+    const note = adminNoteDrafts[complaintId] ?? null;
 
-    if (error) setErrorMessage(error.message);
-    else {
+    const updatePayload = {
+      status: newStatus,
+      updated_at: new Date().toISOString(),
+    };
+    if (note !== null && note !== "") {
+      updatePayload.admin_note = note;
+    }
+
+    const { error } = await supabase
+      .from("complaints")
+      .update(updatePayload)
+      .eq("id", complaintId);
+
+    if (error) {
+      setErrorMessage(error.message);
+    } else {
       setStatusMessage("Status updated to " + newStatus + ".");
       fetchComplaints();
     }
@@ -771,7 +782,7 @@ export default function App() {
                 <ModuleIcon type="monitor" />
               </div>
               <h2>Super Admin Control Room</h2>
-              <p>Global ticket queue, dynamic RBAC role management, and RPC status updates.</p>
+              <p>Global ticket queue, dynamic RBAC role management, and status updates.</p>
               <div className="ticket-meta">Auth host: {getSupabaseHost()}</div>
             </div>
 
